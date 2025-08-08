@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Marungko Phonics Game</title>
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Tone.js for sound effects -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.js"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+        /* Custom styles and animations */
+        body { 
+            font-family: 'Inter', sans-serif; 
+            -webkit-tap-highlight-color: transparent; /* Disable tap highlight on mobile */
+        }
+        /* Color palette inspired by Bear Brand */
+        .bg-brand-yellow { background-color: #FFD900; }
+        .text-brand-yellow { color: #FFD900; }
+        .border-brand-yellow { border-color: #FFD900; }
+        .bg-brand-blue { background-color: #003B71; }
+        .text-brand-blue { color: #003B71; }
+        .border-brand-blue { border-color: #003B71; }
+        .bg-brand-red { background-color: #D71920; }
+        .text-brand-red { color: #D71920; }
+
+        /* Animation for incorrect answers */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            10%, 30%, 50%, 70%, 90% { transform: translateX(-8px); }
+            20%, 40%, 60%, 80% { transform: translateX(8px); }
+        }
+        .shake-anim { animation: shake 0.5s ease-in-out; }
+
+        /* Animation for modal pop-up */
+        @keyframes pop {
+            0% { transform: scale(0.9); opacity: 0; }
+            70% { transform: scale(1.05); opacity: 1; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .pop-anim { animation: pop 0.3s ease-out forwards; }
+        
+        /* Animation for correct answer letters */
+         @keyframes correct-pop {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.2) rotate(5deg); }
+            100% { transform: scale(1); }
+        }
+        .correct-pop-anim { animation: correct-pop 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94); }
+    </style>
+</head>
+<body class="bg-slate-100">
+
+    <div id="app-container" class="max-w-xl mx-auto min-h-screen bg-white shadow-2xl">
+        <!-- App Header -->
+        <header class="bg-brand-blue text-white p-4 text-center shadow-md">
+            <h1 class="text-2xl md:text-3xl font-black tracking-wider uppercase">Marungko Phonics</h1>
+        </header>
+
+        <main id="main-content" class="p-4 md:p-6 transition-opacity duration-300">
+            <!-- Level Selection Screen -->
+            <div id="level-select-screen">
+                <h2 class="text-xl font-bold text-brand-blue mb-4">Pumili ng Antas</h2>
+                <div id="level-grid" class="grid grid-cols-3 sm:grid-cols-4 gap-4">
+                    <!-- Level buttons will be dynamically generated here -->
+                </div>
+            </div>
+
+            <!-- Game Screen (hidden by default) -->
+            <div id="game-screen" class="hidden">
+                <!-- Game Header -->
+                <div class="flex justify-between items-center mb-4">
+                    <button id="back-to-levels-btn" class="bg-slate-200 text-slate-700 px-3 py-2 rounded-lg font-bold hover:bg-slate-300 transition-colors">
+                        &larr; Mga Antas
+                    </button>
+                    <div class="text-right">
+                        <p class="text-brand-blue font-bold text-lg">Iskor: <span id="score-display">0</span></p>
+                        <p class="text-sm text-slate-500">Antas <span id="level-indicator">1</span></p>
+                    </div>
+                </div>
+
+                <!-- Challenge Area -->
+                <div class="bg-yellow-50 p-4 rounded-xl border-4 border-brand-yellow text-center">
+                    <p class="text-base md:text-lg font-semibold text-brand-blue mb-2">Buuin ang salita para sa larawan:</p>
+                    <img id="challenge-image" src="https://placehold.co/200x200/FFFFFF/CCCCCC?text=Loading..." alt="Challenge Image" class="mx-auto h-32 w-32 md:h-40 md:w-40 object-cover rounded-lg mb-4 border-2 border-slate-200 bg-white">
+
+                    <!-- Answer Display -->
+                    <div id="answer-display" class="flex justify-center items-center gap-1.5 md:gap-2 h-16 mb-4">
+                        <!-- Answer slots will be generated here -->
+                    </div>
+
+                    <!-- Letter Choices -->
+                    <div id="letter-choices" class="grid grid-cols-5 gap-2 max-w-sm mx-auto">
+                        <!-- Letter buttons will be generated here -->
+                    </div>
+                </div>
+                 <!-- Feedback Indicator and Clear Button -->
+                <div class="mt-4 h-12 flex items-center justify-center gap-4">
+                    <span id="feedback-indicator" class="text-3xl font-bold"></span>
+                    <button id="clear-answer-btn" class="bg-brand-red text-white px-4 py-2 rounded-lg font-bold opacity-0 transition-opacity pointer-events-none">Burahin</button>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Modal for feedback and level progression -->
+    <div id="modal-overlay" class="fixed inset-0 bg-black bg-opacity-60 flex justify-center items-center p-4 hidden z-50">
+        <div id="modal-content" class="bg-white p-6 md:p-8 rounded-2xl shadow-xl text-center max-w-sm w-full">
+            <h3 id="modal-title" class="text-2xl font-bold text-brand-blue mb-2"></h3>
+            <p id="modal-message" class="text-slate-600 mb-6"></p>
+            <button id="modal-button" class="bg-brand-yellow text-brand-blue font-bold w-full py-3 rounded-lg text-lg hover:opacity-90 transition-opacity"></button>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // --- DOM ELEMENTS ---
+            const levelSelectScreen = document.getElementById('level-select-screen');
+            const gameScreen = document.getElementById('game-screen');
+            const levelGrid = document.getElementById('level-grid');
+            const backToLevelsBtn = document.getElementById('back-to-levels-btn');
+            const scoreDisplay = document.getElementById('score-display');
+            const levelIndicator = document.getElementById('level-indicator');
+            const challengeImage = document.getElementById('challenge-image');
+            const answerDisplay = document.getElementById('answer-display');
+            const letterChoices = document.getElementById('letter-choices');
+            const feedbackIndicator = document.getElementById('feedback-indicator');
+            const clearAnswerBtn = document.getElementById('clear-answer-btn');
+            const modalOverlay = document.getElementById('modal-overlay');
+            const modalContent = document.getElementById('modal-content');
+            const modalTitle = document.getElementById('modal-title');
+            const modalMessage = document.getElementById('modal-message');
+            const modalButton = document.getElementById('modal-button');
+
+            // --- SOUND EFFECTS using Tone.js ---
+            const correctSound = new Tone.Synth({
+                oscillator: { type: 'sine' },
+                envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.2 }
+            }).toDestination();
+            const incorrectSound = new Tone.Synth({
+                oscillator: { type: 'square' },
+                envelope: { attack: 0.02, decay: 0.3, sustain: 0, release: 0.1 }
+            }).toDestination();
+            const clickSound = new Tone.MembraneSynth().toDestination();
+
+            // --- GAME DATA & STATE ---
+            const gameData = {
+                levels: [
+                    {
+                        name: "m, s, a",
+                        challenges: [
+                            { word: 'sama', image: 'https://placehold.co/200x200/3498db/ffffff?text=Sama' },
+                            { word: 'asa', image: 'https://placehold.co/200x200/e74c3c/ffffff?text=Asa' },
+                            { word: 'mama', image: 'https://placehold.co/200x200/2ecc71/ffffff?text=Mama' },
+                            { word: 'masa', image: 'https://placehold.co/200x200/9b59b6/ffffff?text=Masa' },
+                            { word: 'ama', image: 'https://placehold.co/200x200/f1c40f/ffffff?text=Ama' },
+                        ],
+                        masteryScore: 4,
+                    },
+                    {
+                        name: "i, o, t",
+                        challenges: [
+                            { word: 'tasa', image: 'https://placehold.co/200x200/1abc9c/ffffff?text=Tasa' },
+                            { word: 'tito', image: 'https://placehold.co/200x200/e67e22/ffffff?text=Tito' },
+                            { word: 'samo', image: 'https://placehold.co/200x200/34495e/ffffff?text=Samo' },
+                            { word: 'toma', image: 'https://placehold.co/200x200/c0392b/ffffff?text=Toma' },
+                            { word: 'misa', image: 'https://placehold.co/200x200/8e44ad/ffffff?text=Misa' },
+                        ],
+                        masteryScore: 4,
+                    },
+                    {
+                        name: "b, e, u",
+                        challenges: [
+                            { word: 'basa', image: 'https://placehold.co/200x200/27ae60/ffffff?text=Basa' },
+                            { word: 'bote', image: 'https://placehold.co/200x200/d35400/ffffff?text=Bote' },
+                            { word: 'ube', image: 'https://placehold.co/200x200/7f8c8d/ffffff?text=Ube' },
+                            { word: 'buti', image: 'https://placehold.co/200x200/2980b9/ffffff?text=Buti' },
+                            { word: 'bato', image: 'https://placehold.co/200x200/f39c12/ffffff?text=Bato' },
+                        ],
+                        masteryScore: 4,
+                    },
+                    {
+                        name: "k, l, y",
+                        challenges: [
+                            { word: 'kama', image: 'https://placehold.co/200x200/16a085/ffffff?text=Kama' },
+                            { word: 'lata', image: 'https://placehold.co/200x200/c0392b/ffffff?text=Lata' },
+                            { word: 'yoyo', image: 'https://placehold.co/200x200/e67e22/ffffff?text=Yoyo' },
+                            { word: 'suka', image: 'https://placehold.co/200x200/2c3e50/ffffff?text=Suka' },
+                            { word: 'baka', image: 'https://placehold.co/200x200/8e44ad/ffffff?text=Baka' },
+                        ],
+                        masteryScore: 4,
+                    },
+                ]
+            };
+
+            let gameState = {
+                unlockedLevels: 1,
+                currentLevelIndex: -1,
+                currentQuestionIndex: 0,
+                score: 0,
+                shuffledChallenges: [],
+                isChecking: false, // Prevents multiple rapid checks
+            };
+            
+            // --- INITIALIZATION ---
+            function init() {
+                loadProgress();
+                setupEventListeners();
+                renderLevelSelectScreen();
+            }
+
+            // --- PROGRESS MANAGEMENT ---
+            function saveProgress() {
+                localStorage.setItem('marungkoProgress', JSON.stringify({ unlockedLevels: gameState.unlockedLevels }));
+            }
+
+            function loadProgress() {
+                const savedProgress = localStorage.getItem('marungkoProgress');
+                if (savedProgress) {
+                    gameState.unlockedLevels = JSON.parse(savedProgress).unlockedLevels;
+                }
+            }
+
+            // --- EVENT LISTENERS ---
+            function setupEventListeners() {
+                backToLevelsBtn.addEventListener('click', renderLevelSelectScreen);
+                clearAnswerBtn.addEventListener('click', () => {
+                    clickSound.triggerAttackRelease("C2", "8n");
+                    renderQuestion(false); // Re-render without advancing question
+                });
+            }
+            
+            // --- SCREEN RENDERING ---
+            function renderLevelSelectScreen() {
+                gameScreen.classList.add('hidden');
+                levelSelectScreen.classList.remove('hidden');
+                levelGrid.innerHTML = '';
+
+                gameData.levels.forEach((level, index) => {
+                    const isUnlocked = index < gameState.unlockedLevels;
+                    const button = document.createElement('button');
+                    button.className = `p-4 rounded-xl font-bold text-lg text-center transition-all duration-300 transform hover:scale-105 ${isUnlocked ? 'bg-brand-yellow text-brand-blue shadow-md' : 'bg-slate-300 text-slate-500 cursor-not-allowed'}`;
+                    button.innerHTML = `
+                        <div class="text-3xl font-black">${index + 1}</div>
+                        <div class="text-xs">${level.name}</div>
+                        ${!isUnlocked ? '<div class="text-2xl mt-1">🔒</div>' : ''}
+                    `;
+                    button.disabled = !isUnlocked;
+                    if (isUnlocked) {
+                        button.addEventListener('click', () => startLevel(index));
+                    }
+                    levelGrid.appendChild(button);
+                });
+                hideModal();
+            }
+
+            function startLevel(index) {
+                clickSound.triggerAttackRelease("C3", "8n");
+                gameState.currentLevelIndex = index;
+                gameState.currentQuestionIndex = 0;
+                gameState.score = 0;
+                gameState.shuffledChallenges = [...gameData.levels[index].challenges].sort(() => Math.random() - 0.5);
+                
+                scoreDisplay.textContent = gameState.score;
+                levelIndicator.textContent = index + 1;
+
+                levelSelectScreen.classList.add('hidden');
+                gameScreen.classList.remove('hidden');
+                
+                renderQuestion(true);
+            }
+
+            // --- GAME LOGIC ---
+            function renderQuestion(advanceQuestion) {
+                if (advanceQuestion) {
+                    // Check for level completion
+                    if (gameState.currentQuestionIndex >= gameState.shuffledChallenges.length) {
+                        endLevel();
+                        return;
+                    }
+                } else {
+                    // If not advancing, just clear the board for another try on the same question
+                    gameState.currentQuestionIndex--; 
+                }
+
+                gameState.isChecking = false;
+                feedbackIndicator.textContent = '';
+                clearAnswerBtn.classList.add('opacity-0', 'pointer-events-none');
+
+                const challenge = gameState.shuffledChallenges[gameState.currentQuestionIndex];
+                challengeImage.src = challenge.image;
+                
+                // Render answer slots
+                answerDisplay.innerHTML = '';
+                for (let i = 0; i < challenge.word.length; i++) {
+                    const slot = document.createElement('div');
+                    slot.className = 'w-10 h-12 md:w-12 md:h-14 bg-white border-2 border-slate-300 rounded-md flex items-center justify-center text-2xl md:text-3xl font-bold text-brand-blue uppercase';
+                    answerDisplay.appendChild(slot);
+                }
+
+                // Render letter choices
+                letterChoices.innerHTML = '';
+                const wordLetters = challenge.word.split('');
+                const levelLetters = gameData.levels.slice(0, gameState.currentLevelIndex + 1).flatMap(l => l.name.split(', '));
+                const uniqueLevelLetters = [...new Set(levelLetters)];
+
+                let choices = [...new Set(wordLetters)];
+                while (choices.length < 10 && uniqueLevelLetters.length > 0) {
+                    const randomLetter = uniqueLevelLetters[Math.floor(Math.random() * uniqueLevelLetters.length)];
+                    if (!choices.includes(randomLetter)) {
+                        choices.push(randomLetter);
+                    } else {
+                        // Avoid infinite loops if all letters are already used
+                         const indexToRemove = uniqueLevelLetters.indexOf(randomLetter);
+                         uniqueLevelLetters.splice(indexToRemove, 1);
+                    }
+                }
+                choices = choices.sort(() => Math.random() - 0.5);
+
+                choices.forEach(letter => {
+                    const button = document.createElement('button');
+                    button.className = 'bg-white border-2 border-brand-blue text-brand-blue text-2xl font-bold rounded-lg p-2 hover:bg-yellow-100 transition-colors active:scale-95';
+                    button.textContent = letter.toUpperCase();
+                    button.addEventListener('click', () => handleLetterClick(letter));
+                    letterChoices.appendChild(button);
+                });
+                
+                if (advanceQuestion) {
+                    gameState.currentQuestionIndex++;
+                } else {
+                     gameState.currentQuestionIndex++;
+                }
+            }
+
+            function handleLetterClick(letter) {
+                if(gameState.isChecking) return;
+                clickSound.triggerAttackRelease("C2", "8n");
+
+                const slots = answerDisplay.children;
+                let filledSlot = false;
+                for (const slot of slots) {
+                    if (slot.textContent === '') {
+                        slot.textContent = letter.toUpperCase();
+                        filledSlot = true;
+                        break;
+                    }
+                }
+                
+                if (filledSlot) {
+                     clearAnswerBtn.classList.remove('opacity-0', 'pointer-events-none');
+                }
+
+                // Check if all slots are filled
+                const isComplete = [...slots].every(slot => slot.textContent !== '');
+                if (isComplete) {
+                    checkAnswer();
+                }
+            }
+
+            function checkAnswer() {
+                if (gameState.isChecking) return;
+                gameState.isChecking = true;
+
+                const challenge = gameState.shuffledChallenges[gameState.currentQuestionIndex - 1];
+                const userAnswer = [...answerDisplay.children].map(slot => slot.textContent).join('').toLowerCase();
+                
+                if (userAnswer === challenge.word) {
+                    handleCorrectAnswer();
+                } else {
+                    handleIncorrectAnswer();
+                }
+            }
+            
+            function handleCorrectAnswer() {
+                correctSound.triggerAttackRelease("C5", "8n", Tone.now());
+                correctSound.triggerAttackRelease("E5", "8n", Tone.now() + 0.1);
+                correctSound.triggerAttackRelease("G5", "8n", Tone.now() + 0.2);
+
+                feedbackIndicator.textContent = '✅';
+                [...answerDisplay.children].forEach((slot, i) => {
+                    slot.classList.add('correct-pop-anim');
+                    slot.style.animationDelay = `${i * 0.1}s`;
+                    slot.style.borderColor = '#2ecc71';
+                });
+
+                gameState.score++;
+                scoreDisplay.textContent = gameState.score;
+                
+                setTimeout(() => {
+                    renderQuestion(true);
+                }, 1500);
+            }
+
+            function handleIncorrectAnswer() {
+                incorrectSound.triggerAttackRelease("C3", "4n");
+                feedbackIndicator.textContent = '❌';
+                answerDisplay.classList.add('shake-anim');
+
+                setTimeout(() => {
+                    answerDisplay.classList.remove('shake-anim');
+                    // Reset for another try
+                    [...answerDisplay.children].forEach(slot => { slot.textContent = ''; });
+                    gameState.isChecking = false;
+                    feedbackIndicator.textContent = '';
+                    clearAnswerBtn.classList.add('opacity-0', 'pointer-events-none');
+                }, 1000);
+            }
+
+            function endLevel() {
+                const level = gameData.levels[gameState.currentLevelIndex];
+                if (gameState.score >= level.masteryScore) {
+                    const isLastLevel = gameState.currentLevelIndex === gameData.levels.length - 1;
+                    if (isLastLevel) {
+                         showModal('Binabati kita!', 'Natapos mo ang lahat ng antas!', 'Maglaro Muli');
+                         modalButton.onclick = () => {
+                             gameState.unlockedLevels = 1;
+                             saveProgress();
+                             renderLevelSelectScreen();
+                         };
+                    } else {
+                        showModal('Magaling!', `Na-unlock mo ang Antas ${gameState.currentLevelIndex + 2}!`, 'Tuloy');
+                        if (gameState.currentLevelIndex + 1 >= gameState.unlockedLevels) {
+                             gameState.unlockedLevels++;
+                             saveProgress();
+                        }
+                        modalButton.onclick = renderLevelSelectScreen;
+                    }
+                } else {
+                    showModal('Subukan Muli!', `Kailangan mo ng ${level.masteryScore} puntos. Ang iskor mo ay ${gameState.score}.`, 'Ulitin ang Antas');
+                    modalButton.onclick = () => {
+                        hideModal();
+                        startLevel(gameState.currentLevelIndex);
+                    };
+                }
+            }
+
+            // --- MODAL CONTROLS ---
+            function showModal(title, message, buttonText) {
+                modalTitle.textContent = title;
+                modalMessage.textContent = message;
+                modalButton.textContent = buttonText;
+                modalOverlay.classList.remove('hidden');
+                modalContent.classList.add('pop-anim');
+            }
+            
+            function hideModal() {
+                 modalOverlay.classList.add('hidden');
+                 modalContent.classList.remove('pop-anim');
+            }
+
+            // Start the application
+            init();
+        });
+    </script>
+</body>
+</html>
